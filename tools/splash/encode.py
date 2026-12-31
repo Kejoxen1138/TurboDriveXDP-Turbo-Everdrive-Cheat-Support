@@ -109,7 +109,7 @@ def main(out):
             if scr[y]!=last_s: spl.append((y-1,int(scr[y])));last_s=scr[y]
         pals=[]
         for n in range(32):
-            if n in range(20) and (prev is None or (P[n]!=prev[n]).any()) and (n<(6 if i<fl else 4) or n>=16): pals.append(n)
+            if n in range(21) and (prev is None or (P[n]!=prev[n]).any()) and (n<(6 if i<fl else 4) or n>=16): pals.append(n)
         prev=P
         S=desc[i][1];b=bytearray([0,len(vs),len(spl),len(S)])+struct.pack('<H',int(scr[0]))+bytes([len(pals),len(runs)])
         for s,_ in vs: b+=struct.pack('<H',s*256)

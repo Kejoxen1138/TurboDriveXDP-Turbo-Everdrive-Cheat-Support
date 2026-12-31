@@ -1,5 +1,11 @@
 # Changelog
 
+## EN v30 — enemy hits in the startup screen, not yet tried on hardware
+- Enemy shots now hit the ship and the robot, with a flash, sparks, a small explosion and a recoil. The drones around the logo shoot at the robot too.
+- The ship's shots explode on the warship's hull, no longer in front of it.
+- The song's opening has the sounds of the hits.
+- `SPLASH.DAT` has changed, so copy it together with `TOS.PCE`.
+
 ## EN v29 — animated startup screen and new music, not yet tried on hardware
 - New animated startup screen: a space battle that ends with the logo and a giant robot. It runs for about 30 seconds and any button skips it at any moment, also while it is loading.
 - The animation is read from `XDP/SPLASH.DAT`, which `make_card.py` now adds. If the file is missing, damaged or stored in pieces, the still startup screen appears instead.
