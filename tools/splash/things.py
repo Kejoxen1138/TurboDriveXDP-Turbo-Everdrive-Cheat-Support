@@ -1,21 +1,9 @@
 from mesh import *
 from PIL import Image,ImageDraw
 # hero fighter: same 15 colours as the robot
-from robot import PAL as RPAL,RAMP
-def fighter():
-    m=Mesh();b=m.box   # nose +x
-    m.seg((-14,0,0),(14,0,0),(9,9),(8,7),'iv',2,(0,1,0));m.seg((13,0,0),(38,-1.5,0),(8,7),(1.5,1.5),'iv',1.5,(0,1,0));m.seg((20,-3,0),(34,-3,0),(6,2),(2,1.5),'red',.5,(0,1,0))
-    m.seg((2,4.5,0),(16,3.5,0),(5,5),(3,1.5),'eye',1,(0,1,0));m.seg((-14,4.6,0),(3,4.8,0),(4,4),(5,5),'red',1,(0,1,0))
-    for s in(-1,1):
-        m.seg((-10,-1,s*8),(9,-1,s*8),(7,7),(6,6),'st',1.5,(0,1,0));m.cyl((-10,-1,s*8),(-15,-1,s*8),3.6,2.8,'dk')
-        m.hull([(6,y,s*9) for y in(-1.8,0)]+[(-10,y,s*9) for y in(-1.8,0)]+[(-20,y,s*30) for y in(-1.4,-.4)]+[(-14,y,s*31) for y in(-1.4,-.4)],'iv')
-        m.hull([(-10,y,s*9.5) for y in(-2,.4)]+[(-15,y,s*9.5) for y in(-2,.4)]+[(-20.5,y,s*30.5) for y in(-1.8,.2)]+[(-23,y,s*30.5) for y in(-1.8,.2)],'red')
-        m.cyl((-20,-1,s*31),(0,-1,s*31),1.7,1.2,'st',8);m.cyl((9,-2,s*8),(17,-2,s*8),1.3,1.1,'dk',8)
-        m.hull([(-6,3,s*5),(-15,3,s*5),(-6,3,s*6.4),(-15,3,s*6.4),(-15,14,s*10),(-19,14,s*10),(-15,14,s*11),(-19,14,s*11)],'red')
-    return m
-FR=6
-def fighters(): 
-    m=fighter();return [render(m,64,48,30,24,RAMP,R=rx(20)@ry(-14)@rx(360*i/FR),scale=.8,line=1.8) for i in range(FR)]
+from robot import PAL as RPAL,draw as ship_
+SW,SH,SX,SY=128,80,66,42                               # the ship's picture and its centre
+def fighters(): return [ship_(0,SW,SH,SX,SY,roll=360*i/8) for i in range(8)]     # one full roll
 # enemies: green/violet biomech
 EPAL=[(0,0,0),(0,0,1),(1,0,2),(2,1,4),(4,2,5),(6,4,7),(0,1,1),(0,3,2),(1,5,2),(4,7,3),(2,2,2),(4,4,4),(7,0,1),(7,3,2),(7,7,4),(7,7,7)]
 ER=dict(vi=[2,3,4,4,5],gr=[1,6,7,8,9],st=[1,10,10,11],red=[12],hot=[13],yel=[14],eye=[2,12,13,14])
@@ -85,15 +73,3 @@ def word(txt,w,h,gap,shear,wsp=.45):
             for k,p in enumerate(G[c]): d.polygon([((x+px*lw/12+(1-py/12)*shear)*s,py*h/12*s) for px,py in p],fill=0 if k else 255)
         x+=lw*(4/12 if c=='I' else wsp if c==' ' else 1)+gap
     return np.array(im.resize((w,h),Image.BOX))>120
-if __name__=='__main__':
-    from robot import draw
-    def show(a,pal,bg=(10,10,50)):
-        P=np.array(pal)*255//7;im=np.zeros(a.shape+(3,),np.uint8);im[:]=bg;im[a>0]=P[a[a>0]];return Image.fromarray(im)
-    S=Image.new('RGB',(480,420),(10,10,50));S.paste(show(draw(),RPAL),(0,0))
-    for i,f in enumerate(fighters()): S.paste(show(f,RPAL),(160+i%4*80,i//4*48))
-    for i,f in enumerate(drones()): S.paste(show(f,EPAL),(160+i*36,146))
-    S.paste(show(ship(),EPAL),(0,180))
-    for i,f in enumerate(boom(32,8,3)): S.paste(show(f,XPAL),(170+i*34,184))
-    for i,f in enumerate(boom(64,8,5)): S.paste(show(f,XPAL),(170+i%4*66,220+i//4*66))
-    a=word('TURBO EVERDRIVE',244,30,1,6);S.paste((230,230,255),(4,360),Image.fromarray(a));a=word('XDP',110,34,3,8);S.paste((255,160,30),(4,284),Image.fromarray(a))
-    S.resize((1440,1260),0).save('sheet.png')

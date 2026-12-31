@@ -73,17 +73,13 @@ def logo():
     w('XDP',122,38,4,8,130,45,(2,11),[7,7,8,8,9,9,9,14,14,10,10,11,11])
     return put(b)
 bgL=logo()
-SHIP=T.ship();boss=np.zeros((96,512),int);boss[:,256:416]=np.where(SHIP>0,64+SHIP,0)
-r=np.random.default_rng(9)
-for _ in range(34):
-    y,x=r.integers(0,96),r.integers(0,512);t=boss[y//8*8:y//8*8+8,x//8*8:x//8*8+8]
-    if not t.any() or (t<16).all(): boss[y,x]=r.choice([5,6,7])
+SHIP=T.ship();SHX=288;boss=np.zeros((96,512),int);boss[:,SHX:SHX+160]=np.where(SHIP>0,64+SHIP,0)     # SHX: its place on the 512-wide page
 BY=66//8*8
 def text(bg,s,y,c):
     m=SHOT[LINE[s]:LINE[s]+8];m=np.abs(m-m[0,0]).sum(-1)>60;m=np.concatenate([m,m],1)
     sh=np.zeros((9,512),bool);sh[1:,1:]=m[:,:-1];bg[y:y+9][sh]=48+13;bg[y:y+8][m]=48+c
 # ---- sprites
-ROB=RB.draw();FI_=T.fighters();DR=T.drones();B32=T.boom(32,8,3);B48=T.boom(48,8,5);B32b=[a[:,::-1] for a in B32]
+ROB=RB.draw();FI_=T.fighters();TRANS=[RB.draw(t) for t in RB.STAGES];DR=T.drones();B32=T.boom(32,8,3);B48=T.boom(48,8,5);B32b=[a[:,::-1] for a in B32]
 xs=np.nonzero(ROB)[1].max();MY=int(np.nonzero(ROB[:,xs-2])[0].mean());MX=int(xs)
 def spr(rows): return np.array([[0 if c=='.' else int(c,16) for c in r.ljust(max(map(len,rows)),'.')] for r in rows],np.uint8)
 def bolt(w,h,cs):
@@ -111,6 +107,7 @@ def star(k):
     return o
 STAR=[star(k) for k in range(3)];EDGE=np.array([np.nonzero(q)[0].max() if q.any() else 0 for q in ROB])   # EDGE: the robot's front, per line
 DOT=spr(['.3.','353','.3.'])
+def band(f): return 2*(f-223) if f<235 else 24+114*ease((f-235)/95)     # scroll of the warship's lines
 def hull(s):
     """the warship's front on a shot's line"""
     y=int(s[1])+2-BY;q=np.nonzero(SHIP[y])[0] if 0<=y<96 else [];return q[0] if len(q) else 999
@@ -135,10 +132,11 @@ class Boom:
     def __init__(s,f,x,y,k,vx=0): s.f,s.x,s.y,s.k,s.vx=f,x,y,k,vx
 def run(frames,still=None):
     booms=[];shots=[];drones=[];red=[];hits=[];kick=[-99,-99]
-    T_BOSS,T_ROB,T_CH,T_BM,T_FL=235,335,396,456,528
+    T_BOSS,T_TR,T_CH,T_BM,T_FL=235,302,396,456,528;T_ROB=T_TR+6*len(TRANS)
+    page=None
     # drones: spawn frame, start y, amplitude, phase, speed
-    waves=[(40+i*13,64+i*17,14,i*.9,2.1) for i in range(6)]
-    waves+=[(T_FL+100+i*34,(146 if i%2 and 170<100+i*34<400 or i%2 and 690<100+i*34<930 else 101),[7,4,9,5][i%4],i*1.3,2.5+.35*(i%3)) for i in range(26)]
+    waves=[(54+i*13,64+i*17,14,i*.9,2.1) for i in range(6)]
+    waves+=[(T_FL+100+i*34,101,[7,4,9,5][i%4],i*1.3,2.5+.35*(i%3)) for i in range(26)]
     speed=np.array([1,3,2,4,1,2,5,1,3,2,1,4,2,3,1,2,1,2,4,1,2,3,1,2,1,3,2,1])*.5
     rx_,ry_=0,0;aim=64;last=-99
     RX,RY=2,36;MXs,MYs=RX+MX,RY+MY
@@ -154,22 +152,20 @@ def run(frames,still=None):
         for D in drones: D[0]-=D[1][4]
         dpos=[(D,D[0],D[1][1]+D[1][2]*np.sin((f-D[1][0])*.05+D[1][3])) for D in drones if D[0]>-32]
         drones=[a[0] for a in dpos]
-        # fighter
-        fx=fy=None;fa=0
-        if 62<=f<T_ROB+10:
-            t=(f-62)/56;fx=-70+ease(t)*104;aim=aim+np.clip(((min([(x,y) for D,x,y in dpos if x>fx+50],default=(0,86))[1]-9 if f<T_BOSS else 74+16*np.sin(f*.05))-aim)*.12,-2.4,2.4);fy=aim;fa=(f//5)%6 if f<112 else 0
-            if 298<=f<322: fa=((f-298)//4)%6                 # rolls away after the last hit
+        # the ship: flies in, takes three hits and unfolds into the robot
+        fx=fy=None;fa=0;tr=None
+        if 62<=f<T_ROB:
+            t=(f-62)/56;fx=-140+ease(t)*144
+            goal=min([(x,y) for D,x,y in dpos if x>fx+100],default=(0,80))[1]+16-T.SY if f<T_BOSS else 54+7*np.sin(f*.05)
+            aim=aim+np.clip((goal-aim)*.12,-2.4,2.4);fy=aim;fa=((f-70)//5)%8 if 70<=f<110 else 0
             if f-kick[0]<8: fx-=[2,5,6,5,4,3,2,1][f-kick[0]]
-            if f>T_ROB-34: u=(f-T_ROB+34)/40;fx+=0-u*u*150;fy-=u*u*70;fa=1
-            if 108<f<T_ROB-40 and f%7==0: shots.append([fx+58,fy+(19 if f%2 else 25),8,LAS,'l']);ev.append((f,'laser'))
-        elif f>=T_FL+190:
-            q=(f-T_FL-190)%520;t=q/300
-            if q<330: fx=-66+q*1.05+18*np.sin(q*.03);fy=138+7*np.sin(q*.04);fa=(q//5)%6 if 120<q<150 else 0
-            if q<250 and q%16==0 and q>40: shots.append([fx+58,fy+22,7,LAS,'l'])
-        # robot
+            if 108<f<T_TR-6 and f%7==0: shots.append([fx+(104 if f%2 else 90),fy+(41 if f%2 else 53),8,LAS,'l']);ev.append((f,'laser'))
+        if T_TR<=f<T_ROB:
+            tr=(f-T_TR)//6;u=ease((f-T_TR)/(T_ROB-T_TR));rx_=(fx+T.SX-72)*(1-u)+RX*u;ry_=(fy+T.SY-84)*(1-u)+RY*u
+            if (f-T_TR)%6==0: ev.append((f,'fold'))
         robot=f>=T_ROB
         if robot:
-            t=(f-T_ROB)/40;ry_=RY-190*(1-back(t));rx_=RX
+            rx_=RX;ry_=RY+[0,2,4,5,5,4,3,2,1][min(f-T_ROB,8)]*(f<T_ROB+9)
             if f>T_ROB+40: ry_=RY+(1.6*np.sin((f-T_ROB-40)*.06) if f<T_CH or f>T_FL+20 else 0)
             if T_BM<=f<T_FL: rx_=RX-4+(f%2)
             fire=f>T_FL+100 and f-last>20 and any(150<x<228 and y<125 for D,x,y in dpos)
@@ -179,7 +175,7 @@ def run(frames,still=None):
             if k<7 and f<T_BM: rx_-=[1,3,3,2,2,1,1][k]
             k=f-last
             if f>T_FL+100 and k<8: rx_=RX-[3,4,3,3,2,2,1,1][k]
-        if f==T_ROB: ev.append((f,'drop'))
+        if f==T_ROB: ev.append((f,'land'))
         # hits
         for s in shots: s[0]+=s[2]
         for s in list(shots):
@@ -188,14 +184,25 @@ def run(frames,still=None):
                 if D in drones and s[0]+s[3].shape[1]>x+8 and s[0]<x+24 and abs(s[1]+3-(y+16))<17:
                     drones.remove(D);booms.append(Boom(f,x-8,y-8,B48,-.6) if f>T_FL and f%3==0 else Boom(f,x,y,B32 if len(booms)%2 else B32b,-.6));ev.append((f,'boom'))
                     if s in shots: shots.remove(s)
-            if T_BOSS+40<f<T_BM and s in shots and hull(s)<200 and s[0]+s[3].shape[1]>256-ease((f-T_BOSS)/95)*140+34*ease((f-T_ROB-8)/45)+hull(s)+4:
+            if T_BOSS+40<f<T_BM and s in shots and hull(s)<200 and s[0]+s[3].shape[1]>SHX-band(f)+hull(s)+4:
                 shots.remove(s);booms.append(Boom(f-1,s[0]+s[3].shape[1]-18,s[1]-14,B32,0));ev.append((f,'hit'))
+        # The warship's lines leave the starfield one row per frame. Each new row shows the same stars at its
+        # new scroll value, so nothing jumps, and the ship itself is still beyond the right edge.
+        if T_BOSS-12<=f<T_BOSS:
+            if page is None: page=bgA.copy()
+            for b in range(BY//8,BY//8+12):
+                y=slice(b*8,b*8+8);k=max(b-BY//8-2,0)
+                if ty[y].any() or f<T_BOSS-12+k: continue
+                if f==T_BOSS-12+k:
+                    q=np.roll(bgA[y],band(f)-int(np.floor(scr[b*8])),1);d=boss[b*8-BY:b*8-BY+8]
+                    page[y]=np.where((d>0).reshape(8,64,8).any((0,2)).repeat(8)[None],d,q)
+                scr[y]=band(f)
+            bg=page.copy()
         # boss on the background, scrolled in
         if T_BOSS<=f<T_FL:
-            bg=bgA.copy();bg[BY:BY+96]=np.where(ty[BY:BY+96],bgA[BY:BY+96],boss)
-            u=ease((f-T_BOSS)/95);sx=u*140-34*ease((f-T_ROB-8)/45)+0;row=~ty.any(1);row[:BY]=0;row[BY+96:]=0;scr[row]=sx;bx=256-sx
-            if f in(266,276,286): red.append([bx+4,BY+26,-5,'s',22]);ev.append((f,'elaser'))
-            if f in(362,376,390,404,418,432): red.append([bx+4,BY+26,-5,'r',{362:62,376:112,390:48,404:122,418:58,432:104}[f]]);ev.append((f,'elaser'))
+            bg=page.copy();sx=band(f);row=~ty.any(1);row[:BY]=0;row[BY+96:]=0;scr[row]=sx;bx=SHX-sx
+            if f in(250,260,270): red.append([bx+30,BY+26,-5,'s',T.SY+{250:0,260:7,270:-3}[f]]);ev.append((f,'elaser'))
+            if f in(362,376,390,404,418,432): red.append([bx+30,BY+26,-5,'r',{362:62,376:112,390:48,404:122,418:58,432:104}[f]]);ev.append((f,'elaser'))
             if f>T_BM+6:
                 if f%5==0: booms.append(Boom(f,bx+rng.integers(0,130),BY+rng.integers(6,66),B32 if f%10 else B32b));
                 if f%10==0: ev.append((f,'boom'))
@@ -209,10 +216,10 @@ def run(frames,still=None):
         for D,x,y in dpos:                         # every second drone fires once at the robot
             if D in drones and f>T_FL+100 and x<=236<x+D[1][4] and waves.index(D[1])%2==0: red.append([x-6,y+13,-5,'r',{0:56,1:112}[waves.index(D[1])//2%2]])
         for r_ in list(red):                       # shots meet the ship or the robot
-            r_[0]+=r_[2];ship=fx is not None and (r_[3]=='s' or f>T_FL and abs(r_[1]-fy-22)<12 and r_[0]>fx+30);tx,ty_=(fx+46,fy+r_[4]) if r_[3]=='s' and fx is not None else (rx_+100,ry_+r_[4])
+            r_[0]+=r_[2];ship=fx is not None and r_[3]=='s';tx,ty_=(fx+98,fy+r_[4]) if r_[3]=='s' and fx is not None else (rx_+100,ry_+r_[4])
             r_[1]+=(ty_-r_[1])/max((r_[0]-tx)/5+1,1)
             row=int(np.clip(r_[1]+2-ry_,0,len(EDGE)-1))
-            if ship and r_[0]<=fx+46: hits.append((f,0,46,r_[1]+2-fy))
+            if ship and r_[0]<=fx+98: hits.append((f,0,98,r_[1]+2-fy))
             elif r_[3]=='r' and r_[0]<=rx_+EDGE[row]-5: hits.append((f,1,EDGE[row]-3,r_[1]+2-ry_))
             else: continue
             red.remove(r_);kick[hits[-1][1]]=f;ev.append((f,'impact'))
@@ -229,7 +236,8 @@ def run(frames,still=None):
         if f==T_BM: ev.append((f,'beam'))
         if f==T_CH: ev.append((f,'charge'))
         # ---- draw, front first
-        ship_on=fx is not None and fx>-64
+        ship_on=fx is not None and fx>-128 and tr is None
+        if tr is not None: fr.res+=fr.count(TRANS[tr],int(round(rx_)),ry_)
         if ship_on: fr.res+=fr.count(FI_[fa],int(round(fx)),fy)
         if robot:
             fr.res+=fr.count(ROB,int(round(rx_)),ry_)
@@ -246,13 +254,17 @@ def run(frames,still=None):
             for i in range(4):
                 if k>1 and (k<14 or f%2): fr.fits(DOT,X+(1.1+.5*i)*k,Y+(i-2.1)*1.3*k+.09*k*k,19)
             if 5<=k: fr.fits((B32 if h[0]%2 else B32b)[min(4+(k-5)//4,7)],X-18,Y-17-k*.4,18)
+        if T_ROB<=f<T_ROB+18:                       # energy ring as the robot locks together
+            for i in range(14): fr.fits(DOT,rx_+72+np.cos(i*.449)*(30+7*(f-T_ROB)),ry_+80+np.sin(i*.449)*(30+7*(f-T_ROB)),19,12)
         for r_ in red: fr.fits(RED,r_[0],r_[1],19)
         for s in shots: fr.fits(s[3],s[0],s[1],19)
-        if fx is not None and fx>-64:
-            fr.res-=fr.count(FI_[fa],int(round(fx)),fy);fr.add(FI_[fa],fx,fy,20 if f-kick[0] in(0,1,4,5) else 16);fl=flame(12+f//2%2*5,3,False).T[:,::-1];
-            if fa==0: fr.fits(fl[4:12],fx-24,fy+19,19)
+        if ship_on:
+            fr.res-=fr.count(FI_[fa],int(round(fx)),fy);fr.add(FI_[fa],fx,fy,20 if f-kick[0] in(0,1,4,5) else 16);fl=flame(14+f//2%2*6,4,False).T[:,::-1]
+            if fa==0:
+                for X,Y in((-16,34),(-22,42)): fr.fits(fl,fx+X-8,fy+Y-8,19)
+        if tr is not None: fr.res[:]=0;fr.add(TRANS[tr],rx_,ry_,20 if f-T_TR in(0,1) else 16)
         if robot:
-            fr.res[:]=0;fr.add(ROB,rx_,ry_,20 if f-kick[1] in(0,1) else 16)
+            fr.res[:]=0;fr.add(ROB,rx_,ry_,20 if f-kick[1] in(0,1) or f-T_ROB in(0,1,2) else 16)
             L=[16,20,24][f//2%3]+(8 if f<T_ROB+45 else 0)
             for (X,Y,w) in((47,150,4),(72,136,4)): fr.add(flame(L,w,False),rx_+X,ry_+Y+FOOT,19)
         booms=[b for b in booms if f-b.f<40]

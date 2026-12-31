@@ -1,5 +1,12 @@
 # Changelog
 
+## EN v31 — the ship transforms into the robot, not yet tried on hardware
+- The hero ship in the startup screen is about twice as long and unfolds into the robot. Both are drawn from the same model.
+- The starfield no longer jumps when the warship appears.
+- Sprites, background and colours of a frame now appear together. Sprites used to be one frame late.
+- New sounds for the transformation.
+- `SPLASH.DAT` has changed, so copy it together with `TOS.PCE`.
+
 ## EN v30 — enemy hits in the startup screen, not yet tried on hardware
 - Enemy shots now hit the ship and the robot, with a flash, sparks, a small explosion and a recoil. The drones around the logo shoot at the robot too.
 - The ship's shots explode on the warship's hull, no longer in front of it.

@@ -232,6 +232,8 @@ See [ROM_CHEATS.md](ROM_CHEATS.md) for the full input format and host build proc
 - `SPLASH.DAT` holds the first screen, then one packet per frame (tiles, sprites, colours, up to 96 line-by-line scroll changes). It is read as one continuous multi-block transfer, so the file must be in one piece; the FAT chain is checked first. A file copied to the card in one go normally is.
 - Bit 1 of `$F5` sends VDC interrupts to the player through `$2202`; it passes the vertical blank on to the OS at `$E222`.
 - The vertical blank starts after 224 visible lines. Scroll changes are prepared before it and switched in it.
+- Pictures that are only shown briefly (the ship's roll and transformation) are sent to VRAM a few frames before they are needed.
+- The VDC shows a new sprite table one frame after it is written, so each packet carries the next frame's sprites.
 - RAM `$3100-$38FF` (the still empty file list) is used while it runs and zeroed afterwards.
 - To redraw it: `python -m pip install numpy scipy pillow`, then `python tools/splash/encode.py themes/splash/SPLASH.DAT`.
 
