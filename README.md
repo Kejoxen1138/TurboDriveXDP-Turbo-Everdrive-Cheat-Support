@@ -7,7 +7,6 @@ By **Matt Pearson**. It is a fork of **Retrogamer POA** by **Antonio & The Nobre
 | | |
 |---|---|
 | ![Startup screen](docs/screenshots/splash_animated.png) | ![Browser](docs/screenshots/browser_en_current.png) |
-| ![The ship fights a warship](docs/screenshots/splash_battle.png) | ![The ship transforms into the robot](docs/screenshots/splash_transform.png) |
 | ![Cheats](docs/screenshots/cheats_en.png) | ![Game screen with cover](docs/screenshots/capa.png) |
 
 > **Status: v31.** All included emulator tests pass. v31 is reported working on one console with one v1 cartridge. Other consoles and clones are untested. Installing it rewrites the cartridge's OS, so **back up your SD card and keep a copy of your working `TOS.PCE` first**. You use it at your own risk.
