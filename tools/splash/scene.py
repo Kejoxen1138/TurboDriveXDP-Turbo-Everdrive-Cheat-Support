@@ -1,0 +1,246 @@
+"""Mock-up of the TED-XDP splash, composed the way the PC Engine draws it:
+one 512x256 background with a scroll value per line, 16+16 palettes of 15 colours out of 512,
+64 sprites and 16 sprite cells per line (extra cells really drop out here too)."""
+import numpy as np,sys,subprocess,os
+from PIL import Image
+import things as T,robot as RB
+SHOT=np.array(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'lettering.png')).convert('RGB')).astype(int)
+LINE={'XDP by Matt Pearson':144,'github.com/Kejoxen1138':160,'Press any button':176,'Turbo EverDrive OS4 - Krikzz':192,'Original mod - Retrogamer POA':200,'by Antonio & The Nobre':208}   # the menu's own lettering, from the v28 screen
+W,H=256,224;END=1800
+rng=np.random.default_rng(4)
+BAY=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16.
+def dith(v,n):
+    """scalar 0..1 -> 0..n-1 with an ordered dither"""
+    h,w=v.shape;b=np.tile(BAY,(h//4+1,w//4+1))[:h,:w];return np.clip(np.floor(v*(n-1)+b),0,n-1).astype(int)
+def noise(w,h,cells,seed,wrap=True):
+    r=np.random.default_rng(seed);o=np.zeros((h,w));a=1.
+    for k in range(4):
+        n=cells*2**k;g=r.random((n+2,n*2+1));g[:,-1]=g[:,0]
+        y=np.linspace(0,n,h,endpoint=False);x=np.linspace(0,n*2,w,endpoint=False);yi=y.astype(int);xi=x.astype(int);fy=(y-yi)[:,None];fx=(x-xi)[None];fy=fy*fy*(3-2*fy);fx=fx*fx*(3-2*fx)
+        o+=a*((g[yi][:,xi]*(1-fx)+g[yi][:,xi+1]*fx)*(1-fy)+(g[yi+1][:,xi]*(1-fx)+g[yi+1][:,xi+1]*fx)*fy);a*=.5
+    return (o-o.min())/(o.max()-o.min())
+# ---- palettes (0-7 per channel)
+P=np.zeros((32,16,3))
+def pal(n,c): P[n,:len(c)]=c
+SP=[(0,0,0),(0,0,1),(1,0,2),(2,0,4),(4,1,5)]                      # space and nebula, shared by the logo palettes
+CH=[(0,0,1),(7,7,7),(4,6,7),(2,4,7),(1,2,5),(1,0,1),(5,2,0),(7,4,0),(7,6,1),(7,7,5)]
+FI=[(1,0,0),(7,7,7),(7,7,3),(7,6,0),(7,4,0),(7,2,0),(5,0,0),(3,0,1),(7,7,5),(6,1,0)]
+pal(0,SP+[(7,7,7),(3,3,5),(2,4,6),(5,2,5)])
+pal(1,SP+CH);pal(2,SP+FI)
+pal(3,[(0,0,0),(0,0,1),(0,1,2),(0,1,3),(0,2,4),(0,3,5),(1,4,6),(2,5,7),(4,6,7),(6,7,7),(7,7,7),(7,5,1),(5,3,1),(0,0,1),(3,6,7)])   # planet, city lights, text shadow, text
+pal(4,T.EPAL);pal(5,[(0,0,0),(0,0,2),(0,1,4),(0,3,6),(1,5,7),(4,7,7),(7,7,7),(7,7,7)])
+pal(16,RB.PAL);pal(17,T.EPAL);pal(18,T.XPAL);pal(19,[(0,0,0),(0,1,4),(0,3,7),(1,6,7),(5,7,7),(7,7,7),(7,2,0),(7,5,1),(7,7,4),(7,0,1),(7,3,4)])
+P0=P.copy()
+# ---- background pages
+def stars(a,y0,y1,n,seed):
+    r=np.random.default_rng(seed)
+    for _ in range(n): a[r.integers(y0,y1)//8*8+[2,5][r.integers(0,2)],r.integers(0,64)*8+[1,6][r.integers(0,2)]]=r.choice([5,6,6,7,8])
+base=np.zeros((H,512),int)
+yy,xx=np.mgrid[0:H,0:512]
+n=np.tile(noise(256,H,4,14),2);n2=np.tile(noise(256,H,5,29),2);v=np.clip((n-.42)*2.6*(.3+.9*n2),0,1)*np.clip((84-yy)/44,0,1)
+base[:]=dith(np.clip(v,0,1),5);base[88:]=0
+stars(base,0,88,40,1);base[:88,256:]=base[:88,:256];stars(base,88,200,120,2)
+# planet (page independent)
+cx,cy,R=172,590,432
+d=R-np.hypot(xx%256-cx,yy-cy);px=xx%256
+sun=np.exp(-((px-214)/46.)**2)
+lon=(px-cx)/np.maximum(np.sqrt(np.clip(d,1,None))*9,1);cl=noise(256,H,5,8);cl=np.concatenate([cl,cl],1);cl=cl[np.clip((np.sqrt(np.clip(d,0,None))*14).astype(int)%H,0,H-1),(px+((px-cx)*.2).astype(int))%256]
+s=np.where(d>0,.30*np.exp(-d/26)+.62*np.exp(-d/5.)+sun*(.75*np.exp(-d/9.))+ (cl>.52)*(.18+.35*sun)*np.exp(-d/22),(.42+.5*sun)*np.exp(d/(2.2+3.5*sun)))
+s=np.where((d>0),np.maximum(s,.10),s)
+pi=dith(np.clip(s,0,1),11);top=(d>-14)
+planet=np.where((pi>0)|(d>0),48+np.maximum(pi,1),0)
+r=np.random.default_rng(5)
+for _ in range(130):
+    x=int(r.normal(70,42))%256;y=int(r.integers(176,198))
+    if d[y,x]>9 and n[y,x+40]>.45: planet[y,x]=48+r.choice([11,12]);planet[y,x+256]=planet[y,x]
+ty=(planet.reshape(H//8,8,64,8)>0).any((1,3)).repeat(8,0).repeat(8,1)
+def put(bg): return np.where(ty,planet,bg)
+bgA=put(base)
+def logo():
+    b=base.copy()
+    def w(txt,W_,H_,gap,sh,x0,y0,p,grad,wsp=.45):
+        m=np.zeros((H,256),bool);a=T.word(txt,W_,H_,gap,sh,wsp);m[y0:y0+H_,x0:x0+W_]=a
+        out=m.copy()
+        for dy,dx in((0,1),(0,-1),(1,0),(-1,0),(1,1),(2,1),(2,2),(1,2)): out|=np.roll(m,(dy,dx),(0,1))
+        up=m&~np.roll(m,(1,1),(0,1));lo=m&~np.roll(m,(-1,-1),(0,1))
+        t=np.array(grad)[np.clip((yy[:,:256]-y0)*len(grad)//H_,0,len(grad)-1)]
+        g=np.where(up,6,np.where(lo,p[1],t));reg=b[:,256:]
+        # whole tiles take the logo palette, their space colours are the same ones
+        tl=out.reshape(H//8,8,32,8).any((1,3)).repeat(8,0).repeat(8,1)
+        q=np.where(reg>=5,0,reg);reg[:]=np.where(m,p[0]*16+g,np.where(out,p[0]*16+5,np.where(tl,p[0]*16+q,reg)))
+    w('TURBO EVERDRIVE',250,30,2,5,3,10,(1,9),[9,8,8,7,7,6,6,10,11,12,12,13,13,14])
+    w('XDP',122,38,4,8,130,45,(2,11),[7,7,8,8,9,9,9,14,14,10,10,11,11])
+    return put(b)
+bgL=logo()
+SHIP=T.ship();boss=np.zeros((96,512),int);boss[:,256:416]=np.where(SHIP>0,64+SHIP,0)
+r=np.random.default_rng(9)
+for _ in range(34):
+    y,x=r.integers(0,96),r.integers(0,512);t=boss[y//8*8:y//8*8+8,x//8*8:x//8*8+8]
+    if not t.any() or (t<16).all(): boss[y,x]=r.choice([5,6,7])
+BY=66//8*8
+def text(bg,s,y,c):
+    m=SHOT[LINE[s]:LINE[s]+8];m=np.abs(m-m[0,0]).sum(-1)>60;m=np.concatenate([m,m],1)
+    sh=np.zeros((9,512),bool);sh[1:,1:]=m[:,:-1];bg[y:y+9][sh]=48+13;bg[y:y+8][m]=48+c
+# ---- sprites
+ROB=RB.draw();FI_=T.fighters();DR=T.drones();B32=T.boom(32,8,3);B48=T.boom(48,8,5);B32b=[a[:,::-1] for a in B32]
+xs=np.nonzero(ROB)[1].max();MY=int(np.nonzero(ROB[:,xs-2])[0].mean());MX=int(xs)
+def spr(rows): return np.array([[0 if c=='.' else int(c,16) for c in r.ljust(max(map(len,rows)),'.')] for r in rows],np.uint8)
+def bolt(w,h,cs):
+    a=np.zeros((h,w),np.uint8);y,x=np.mgrid[0:h,0:w];e=np.abs(y-(h-1)/2)/(h/2);u=x/(w-1);k=np.clip(1.15-e-np.clip(.5-u,0,1)*1.1-np.clip(u-.9,0,1)*5,0,1)
+    n=len(cs);i=np.clip((k*(n+1)).astype(int),0,n);a[i>0]=np.array([0]+cs)[i][i>0];return a
+LAS=bolt(32,5,[2,3,4,5]);GUN=bolt(48,10,[1,2,3,4,5]);RED=bolt(16,5,[9,6,7,8])[:,::-1]
+def orb(rad,seed=0):
+    y,x=np.mgrid[0:32,0:32]-15.5;d=np.hypot(x,y);k=np.where(d<rad,5-np.floor(d/max(rad,.1)*4.6),0)
+    f=(np.abs(x*y)<rad*.5)&(d<rad*1.7);return np.maximum(k,np.where(f,3,0)).clip(0,5).astype(np.uint8)
+def flame(L,w,hot):
+    a=np.zeros((32,16),np.uint8)
+    for y in range(min(L,32)):
+        hw=w*(1-y/L)**.7
+        for x in range(16):
+            e=abs(x-7.5)
+            if e<hw: a[y,x]=(5 if e<hw*.4 and y<L*.5 else 4 if e<hw*.6 and y<L*.7 else 3 if y<L*.8 else 2) if not hot else (8 if e<hw*.5 and y<L*.6 else 7 if y<L*.7 else 6)
+    return a
+ORB=[orb(q) for q in(2,4,6,8,10,12,13,14)]
+DOT=spr(['.3.','353','.3.'])
+class Frame:
+    def __init__(s): s.sp=[];s.c=np.zeros(H,int)
+    def count(s,img,x,y):
+        c=np.zeros(H,int)
+        for a in range(0,img.shape[0],32):
+            for b in range(0,img.shape[1],16):
+                k=img[a:a+32,b:b+16]
+                if k.any() and -16<x+b<W: c[max(int(round(y))+a,0):max(int(round(y))+a+(16 if k.shape[0]<=16 else 32),0)]+=1
+        return c
+    def fits(s,img,x,y,p,lim=16):
+        c=s.count(img,int(round(x)),y)
+        if (s.c+c)[c>0].max(initial=0)<=lim: s.add(img,x,y,p);return True
+    def add(s,img,x,y,p,flip=False):
+        s.c+=s.count(img,int(round(x)),y); s.sp.append((img[:,::-1] if flip else img,int(round(x)),int(round(y)),p))
+ease=lambda t:1-(1-np.clip(t,0,1))**3
+def back(t): t=np.clip(t,0,1)-1;return 1+2.4*t**3+1.4*t**2
+ev=[]     # sounds: (frame, name)
+class Boom:
+    def __init__(s,f,x,y,k,vx=0): s.f,s.x,s.y,s.k,s.vx=f,x,y,k,vx
+def run(frames,still=None):
+    booms=[];shots=[];drones=[];red=[]
+    T_BOSS,T_ROB,T_CH,T_BM,T_FL=235,335,396,456,528
+    # drones: spawn frame, start y, amplitude, phase, speed
+    waves=[(40+i*13,64+i*17,14,i*.9,2.1) for i in range(6)]
+    waves+=[(T_FL+100+i*34,(146 if i%2 and 170<100+i*34<400 or i%2 and 690<100+i*34<930 else 101),[7,4,9,5][i%4],i*1.3,2.5+.35*(i%3)) for i in range(26)]
+    speed=np.array([1,3,2,4,1,2,5,1,3,2,1,4,2,3,1,2,1,2,4,1,2,3,1,2,1,3,2,1])*.5
+    rx_,ry_=0,0;aim=64;last=-99
+    RX,RY=2,36;MXs,MYs=RX+MX,RY+MY
+    beamrow=MYs//8*8-8
+    for f in range(END):
+        fr=Frame();P=P0.copy();sh=0;bg=bgA;scr=np.zeros(H)
+        off=f*speed*(1 if f>T_BOSS else 1)+np.where(f<T_BOSS,f*2.0*speed,T_BOSS*2.0*speed)
+        for b in range(11,28): scr[b*8:b*8+8]=np.where(ty[b*8:b*8+8].any(),0,off[b])
+        scr[ty.any(1)]=0
+        # drones and shots
+        for w in waves:
+            if w[0]==f: drones.append([264.,w])
+        for D in drones: D[0]-=D[1][4]
+        dpos=[(D,D[0],D[1][1]+D[1][2]*np.sin((f-D[1][0])*.05+D[1][3])) for D in drones if D[0]>-32]
+        drones=[a[0] for a in dpos]
+        # fighter
+        fx=fy=None;fa=0
+        if 62<=f<T_ROB+10:
+            t=(f-62)/56;fx=-70+ease(t)*104;aim=aim+np.clip(((min([(x,y) for D,x,y in dpos if x>fx+50],default=(0,86))[1]-9 if f<T_BOSS else 74+16*np.sin(f*.05))-aim)*.12,-2.4,2.4);fy=aim;fa=(f//5)%6 if f<112 else 0
+            if T_BOSS+38<f<T_BOSS+70: fa=(f//4)%6
+            if f>T_ROB-34: u=(f-T_ROB+34)/40;fx+=0-u*u*150;fy-=u*u*70;fa=1
+            if 108<f<T_ROB-40 and f%7==0: shots.append([fx+58,fy+(19 if f%2 else 25),8,LAS,'l']);ev.append((f,'laser'))
+        elif f>=T_FL+190:
+            q=(f-T_FL-190)%520;t=q/300
+            if q<330: fx=-66+q*1.05+18*np.sin(q*.03);fy=138+7*np.sin(q*.04);fa=(q//5)%6 if 120<q<150 else 0
+            if q<250 and q%16==0 and q>40: shots.append([fx+58,fy+22,7,LAS,'l'])
+        # robot
+        robot=f>=T_ROB
+        if robot:
+            t=(f-T_ROB)/40;ry_=RY-190*(1-back(t));rx_=RX
+            if f>T_ROB+40: ry_=RY+(1.6*np.sin((f-T_ROB-40)*.06) if f<T_CH or f>T_FL+20 else 0)
+            if T_BM<=f<T_FL: rx_=RX-4+(f%2)
+            fire=f>T_FL+100 and f-last>20 and any(150<x<228 and y<125 for D,x,y in dpos)
+            if fire: last=f
+            if fire: shots.append([rx_+MX-6,ry_+MY-5,9,GUN,'g'])
+            k=f-last
+            if f>T_FL+100 and k<8: rx_=RX-[3,4,3,3,2,2,1,1][k]
+        if f==T_ROB: ev.append((f,'drop'))
+        # hits
+        for s in shots: s[0]+=s[2]
+        for s in list(shots):
+            if s[0]>262: shots.remove(s);continue
+            for D,x,y in dpos:
+                if D in drones and s[0]+s[3].shape[1]>x+8 and s[0]<x+24 and abs(s[1]+3-(y+16))<17:
+                    drones.remove(D);booms.append(Boom(f,x-8,y-8,B48,-.6) if f>T_FL and f%3==0 else Boom(f,x,y,B32 if len(booms)%2 else B32b,-.6));ev.append((f,'boom'))
+                    if s in shots: shots.remove(s)
+            if T_BOSS+40<f<T_BM and s in shots and s[0]>256-ease((f-T_BOSS)/95)*140-14: 
+                shots.remove(s);booms.append(Boom(f-1,s[0]+4,s[1]-14,B32,0));ev.append((f,'hit'))
+        # boss on the background, scrolled in
+        if T_BOSS<=f<T_FL:
+            bg=bgA.copy();bg[BY:BY+96]=np.where(ty[BY:BY+96],bgA[BY:BY+96],boss)
+            u=ease((f-T_BOSS)/95);sx=u*140-34*ease((f-T_ROB-8)/45)+0;row=~ty.any(1);row[:BY]=0;row[BY+96:]=0;scr[row]=sx;bx=256-sx
+            if T_BOSS+30<f<T_BM-20 and f%17==0: red.append([bx+28,BY+26,-4,.35*np.sin(f)]);ev.append((f,'elaser'))
+            if f>T_BM+6:
+                if f%5==0: booms.append(Boom(f,bx+rng.integers(0,130),BY+rng.integers(6,66),B32 if f%10 else B32b));
+                if f%10==0: ev.append((f,'boom'))
+                scr[row]+=rng.integers(-2,3)
+            if T_BM<=f:
+                on=min((f-T_BM)*26,256);x0=MXs-2;q=int(scr[beamrow+8])
+                e=np.abs(np.arange(24)-11.5)/12;wv=.12*np.sin(2*np.pi*(np.arange(64)[None]/32+(f//2%4)/4)+np.arange(24)[:,None]*.2)
+                bi=np.clip((np.clip((1-e[:,None])*1.25+wv,0,1)*6.2).astype(int),1,6);full=bg[beamrow:beamrow+24]
+                for X in range((x0+q+7)//8*8,(min(x0+on,W+8)+q)//8*8,8): full[:,np.arange(X,X+8)%512]=80+bi[:,np.arange(X,X+8)%64]
+                P[5,1:7]=np.roll(P0[5,1:7],0,0)*(1 if f%4<2 else .86)+(0 if f%4<2 else .8)
+        for r_ in red: r_[0]+=r_[2];r_[1]+=r_[3]
+        red=[r_ for r_ in red if r_[0]>-20]
+        if f==T_FL:
+            ev.append((f,'big'));shots=[];red=[]
+            for i in range(7): booms.append(Boom(f+i*5,124+[30,78,0,56,96,20,66][i],BY+[10,34,40,-6,8,56,50][i],B48,.2))
+            for i in range(6): booms.append(Boom(f+30+i*8,130+[80,10,50,96,30,66][i],BY+[50,20,60,20,44,0][i],B32,.2))
+            ev.extend([(f+18,'boom'),(f+36,'boom')])
+        # logo: odd and even lines slide in from opposite sides
+        if f>=T_FL:
+            bg=bgL_t if f>T_FL+92 else bgL;u=ease((f-T_FL-16)/46);lines=np.arange(0,88);o=256*(1-u);scr[:88]=np.where(lines%2,256-o,256+o)%512
+            if f<T_FL+62: scr[:88]=np.floor(scr[:88])
+        if f==T_BM: ev.append((f,'beam'))
+        if f==T_CH: ev.append((f,'charge'))
+        # ---- draw, front first
+        for r_ in red: fr.fits(RED,r_[0],r_[1],19)
+        if T_BM<=f<T_FL: fr.add(ORB[5+f%3],MXs-17,MYs-16,19)
+        if T_CH<=f<T_BM:
+            t=(f-T_CH)/(T_BM-T_CH);fr.add(ORB[min(int(t*5.5)+f//2%2,6)],MXs-15,MYs-16,19)
+            for i in range(10):
+                a=i*2.399;u=((f*.035+i*.137)%1);R_=(1-u)*46+4;fr.fits(DOT,MXs+np.cos(a)*R_-1,MYs+np.sin(a)*R_-1,19,5)
+        if f>T_FL+100 and f-last<5: fr.add(ORB[4-(f-last)*3//4],rx_+MX-12,ry_+MY-16,19)
+        for s in shots: fr.fits(s[3],s[0],s[1],19)
+        if fx is not None and fx>-64:
+            fr.add(FI_[fa],fx,fy,16);fl=flame(12+f//2%2*5,3,False).T[:,::-1];
+            if fa==0: fr.fits(fl[4:12],fx-24,fy+19,19)
+        if robot:
+            fr.add(ROB,rx_,ry_,16)
+            L=[16,20,24][f//2%3]+(8 if f<T_ROB+45 else 0)
+            for (X,Y,w) in((47,150,4),(72,136,4)): fr.add(flame(L,w,False),rx_+X,ry_+Y+FOOT,19)
+        booms=[b for b in booms if f-b.f<40]
+        for b in sorted([b for b in booms if f>=b.f],key=lambda b:-b.f)[:9]:
+            i=(f-b.f)//(4 if b.k is not B48 else 5)
+            if 0<=i<8 and b.x>-48 and b.x<256: fr.fits(b.k[i],b.x+b.vx*(f-b.f),b.y,18)
+        for D,x,y in dpos:
+            if D in drones: fr.fits(DR[(f//4)%6],x,y,17)
+        # palette effects
+        if f<45: P*=ease(f/45)
+        if T_CH<=f<T_BM: k=.35+.65*(1-ease((f-T_CH)/30));P[0]*=k;P[3]*=np.array([k*k,k,min(1,k*1.35)]);P[4]*=max(k,.6)
+        if T_BM<=f<T_FL: P[3]=np.minimum(P[3]+np.array([0,.6,1.0])*(1+f%3)*.5,7);P[0]*=.4;sh=[0,1,0,-1][f%4]
+        if T_FL<=f<T_FL+42: u=1-ease((f-T_FL-7)/34) if f>T_FL+7 else 1;P=P+(7-P)*np.array([u**.8,u**1.6,u**2.6]);sh=[0,2,0,-2][f%4] if f<T_FL+24 else 0
+        g=(f-T_FL-66)
+        if 0<=g<16 or (g>0 and g%300<14): k=1-abs((g%300)-6)/8;P[1,6:]+=(7-P[1,6:])*max(k,0)*.9;P[2,6:]+=(7-P[2,6:])*max(k,0)*.9
+        if robot and f%120<4: P[16,13]=(7,7,7)
+        bgx=bg
+        if f>T_FL+92 and (f//200)%1==0: bgx=credit[((f-T_FL-92)//150)%len(credit)]
+        if frames is None or f in frames: 
+            if sh and f<T_FL: scr=scr+sh
+            elif sh: scr[88:]+=sh
+            yield f,bgx,np.floor(scr).astype(int)%512,fr,np.clip(np.floor(P+.5),0,7).astype(int)
+FOOT=0
+credit=[]
+for a,b in(('Press any button','XDP by Matt Pearson'),('Press any button','Turbo EverDrive OS4 - Krikzz'),('Press any button','Original mod - Retrogamer POA'),('Press any button','by Antonio & The Nobre'),('Press any button','github.com/Kejoxen1138')):
+    q=bgL.copy();text(q,a,200,10);text(q,b,212,7);credit.append(q)
+bgL_t=credit[0]

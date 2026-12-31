@@ -6,10 +6,10 @@ By **Matt Pearson**. It is a fork of **Retrogamer POA** by **Antonio & The Nobre
 
 | | |
 |---|---|
-| ![Splash screen](docs/screenshots/splash_en_current.png) | ![Browser](docs/screenshots/browser_en_current.png) |
+| ![Startup screen](docs/screenshots/splash_animated.png) | ![Browser](docs/screenshots/browser_en_current.png) |
 | ![Cheats](docs/screenshots/cheats_en.png) | ![Game screen with cover](docs/screenshots/capa.png) |
 
-> **Status: v28.** All included emulator tests pass. v28 is reported working on one console with one v1 cartridge. Other consoles and clones are untested. Installing it rewrites the cartridge's OS, so **back up your SD card and keep a copy of your working `TOS.PCE` first**. You use it at your own risk.
+> **Status: v29, a test version.** All included emulator tests pass, but v29 has not been tried on a console yet. v28 is reported working on one console with one v1 cartridge. Other consoles and clones are untested. Installing it rewrites the cartridge's OS, so **back up your SD card and keep a copy of your working `TOS.PCE` first**. You use it at your own risk.
 
 ## Quick start
 
@@ -37,13 +37,14 @@ You need a computer with [Python 3.10 or later](https://www.python.org/downloads
      TOS.PCE          the firmware
      XDP/
        CHEATS.DAT     cheats
+       SPLASH.DAT     animated startup screen
        RGPOA.DAT      covers, settings, favorites and recent games
      Roms/            your games, in subfolders if you like
    ```
 
 5. On the console, select `TOS.PCE` and press RUN. **Do not switch off until the update has finished.**
 
-6. **Reset after the update:** once it has finished, switch the console off and on again. Until you do, it is normal to see an error message such as `ERROR: 62` or `ERROR:110`. After the reset, Menu > About should show **EN v28**. If an error is still there, see [Error messages](#error-messages).
+6. **Reset after the update:** once it has finished, switch the console off and on again. Until you do, it is normal to see an error message such as `ERROR: 62` or `ERROR:110`. After the reset, Menu > About should show **EN v29**. If an error is still there, see [Error messages](#error-messages).
 
 **Updating or adding games later:** run step 3 again with a new folder name, and pass your current data file to keep your settings, favorites and recent games: `--out card2 --keep path/to/SD/XDP/RGPOA.DAT`. Do the same after renaming ROMs, because the cartridge finds cheats and covers by file name.
 
@@ -53,7 +54,7 @@ You need a computer with [Python 3.10 or later](https://www.python.org/downloads
 
 | Where | Button | Action |
 |---|---|---|
-| Startup screen | Any button | Continue. It also closes by itself after about 30 seconds |
+| Startup screen | Any button | Skip it at any moment. It also closes by itself after about 30 seconds |
 | Game list | **II** or **RUN** | Open a folder (II) or a game's screen (either) |
 | Game list | **I** | Go up a folder; at the top, open the menu |
 | Game list | **SELECT** | Open or close the menu from any folder |
@@ -120,6 +121,6 @@ python tools/cheat_screenshots.py   # refresh the English screenshots
 - **Turbo EverDrive** hardware and original OS: [Krikzz](https://krikzz.com)
 - **Cheats:** Kyle's [PC Engine Cheat Codes](https://www.pcengine-fx.com/forums/index.php?topic=15701.0), Mezmorize, and conversions from the [Libretro database](https://github.com/libretro/libretro-database) and GameHacking.org. Each entry in the list names its source. The Libretro entries were converted from RAM codes to ROM patches and stay under Libretro's [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license.
 - **Covers:** [libretro-thumbnails](https://github.com/libretro-thumbnails); the artwork belongs to its owners.
-- **Menu music:** *Neon Last Call* ([preview](docs/musica.wav))
+- **Menu music:** *Horizon Overdrive* ([preview](docs/musica.wav))
 
 The code in `tools/` is under the [MIT license](LICENSE). That does not cover Krikzz's OS, the cover artwork or third-party cheat collections. No games and no copy of the original OS are included.

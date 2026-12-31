@@ -13,7 +13,7 @@ from cpu import CPU
 
 CYC_LINE = 455
 LINES = 263
-VBL_LINE = 240
+VBL_LINE = 224           # first line after the 224 visible ones
 IDLE_PC = 0xfaa5         # OS vsync wait loop (bank 0): inc $2743 / bne / cmp $2241 / beq
 IDLE_ITER = 18           # cycles per iteration of that loop
 
@@ -150,6 +150,9 @@ class Machine:
         self.frame = 0
         self.line = 0
         self.line_acc = 0
+        self.line_bx = [0] * LINES             # background X scroll each line starts with
+        self.next_sat = [0] * 256
+        self.shown_sat = [0] * 256             # sprite table as copied at the last vertical blank
         self.cpu = CPU(self)
         self.cpu.irq_pending = self._irq
         self.cpu.reset()
@@ -379,12 +382,14 @@ class Machine:
     def _next_line(self):
         self.line += 1
         cr = self.vreg[5]
+        if self.line < LINES: self.line_bx[self.line] = self.vreg[7]
         if self.line == VBL_LINE:
+            sat = self.vreg[0x13] & 0x7fff; self.next_sat = self.vram[sat:sat + 256]
             self.vdc_status |= 0x20
             if cr & 8: self.irq_status |= 2
             self.frame += 1
         if self.line >= LINES:
-            self.line = 0
+            self.line = 0; self.line_bx[0] = self.vreg[7]; self.shown_sat = self.next_sat
         rcr = self.vreg[6] & 0x3ff
         if cr & 4 and rcr >= 64 and rcr - 64 == self.line:
             self.vdc_status |= 0x04

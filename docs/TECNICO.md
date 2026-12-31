@@ -222,10 +222,18 @@ See [ROM_CHEATS.md](ROM_CHEATS.md) for the full input format and host build proc
 ### Menu music (upstream v20)
 
 - HuC vsync IRQ provides an unused user hook: bit 4 of `$F5` triggers `jmp [$2208]` each frame on every screen. Mod points `$2208` to `mus_irq` (bank 0 `$FF63`); bit 4 itself is the music-on state.
-- `mus_irq` calls player only when MPR4 maps bank 12; transient remaps by bank 1 functions skip a tick.
-- Existing player code/data are in bank 12 (`tools/extra_asm.py`, `tools/music.py`). Player RAM `$2C60+` (and the turbo filter's `$2C78–$2C79`) overlaps flash routines (`$2B8E–$2C8D`); `prog_setup` and `prog_erase` call `music_stop` (clears bit 4 and silences all channels) before copying the flash routines.
-- Bank 12 entry jump table at `$8200`: `game_nav`, `music_tick`, `music_start`, `music_stop`. `RGPOA.DAT` byte 26: 1 = disabled, 0 (old DAT default) = enabled. Read at startup and saved by Menu.
-- `tools/machine.py` logs PSG writes (`psg_log`); upstream player tooling and `test_v20` check playback state and stopping before programming. v26 replaces the upstream tune with *Neon Last Call* (`tools/music.py`); the player is unchanged.
+- Since v29 the tune is *Horizon Overdrive* (`tools/music.py`): six channels, 60 ticks a second, 4400 frames with the loop at 528. Player and data are in bank 3 at `$8A20`, the drum streams in bank 9 at `$7000`. `ORG` = tick, `ORG+3` = Y: 0 main riff, 1 stop, 2 first bar. `mus_irq` maps the banks itself, so the tune also plays while the browser works. Player RAM is `$2CA0-$2D03`.
+- `prog_setup` and `prog_erase` call `music_stop` (clears bit 4 and silences all channels) before copying the flash routines. `RGPOA.DAT` byte 26: 1 = disabled, 0 (old DAT default) = enabled. Read at startup and saved by Menu.
+- `tools/machine.py` logs PSG writes (`psg_log`); `test_menu.py` checks each frame of the player's output against the song.
+
+### Animated startup screen (v29)
+
+- Player: `tools/splash_asm.py`, bank 2 `$6D00`, called at the start of the still splash. C=1 on return means the still splash is shown. File format: `tools/splash/encode.py`.
+- `SPLASH.DAT` holds the first screen, then one packet per frame (tiles, sprites, colours, up to 96 line-by-line scroll changes). It is read as one continuous multi-block transfer, so the file must be in one piece; the FAT chain is checked first. A file copied to the card in one go normally is.
+- Bit 1 of `$F5` sends VDC interrupts to the player through `$2202`; it passes the vertical blank on to the OS at `$E222`.
+- The vertical blank starts after 224 visible lines. Scroll changes are prepared before it and switched in it.
+- RAM `$3100-$38FF` (the still empty file list) is used while it runs and zeroed afterwards.
+- To redraw it: `python -m pip install numpy scipy pillow`, then `python tools/splash/encode.py themes/splash/SPLASH.DAT`.
 
 ### Saving settings
 
@@ -268,6 +276,7 @@ Group: 24-byte NUL-padded label; count byte (1–16); seven reserved bytes; sixt
 | `tools/asm.py`, `tools/huc6280.py` | Custom HuC6280 assembler and disassembler |
 | `tools/cart_asm.py` | Bank 13 code |
 | `tools/art.py` | Banner, button icons, help, splash (original art) |
+| `tools/splash_asm.py`, `tools/splash/` | Animated startup screen: player, and the scripts that draw and pack it |
 | `tools/scrape.py`, `tools/artconv.py`, `tools/artpack.py` | Cover scraper, 96×128/15-color conversion, RGPOA.DAT generator |
 | `tools/machine.py`, `tools/cpu.py` | Headless emulator (HuC6280, VDC/VCE, sprites, joypad, SD/SPI over card image; writes go to in-memory overlay). When OS waits in vsync loop (`$FAA5`, A equals counter `$2241`), emulator advances to end of scanline and accumulates iterations in `$2743`; same display, ~8× faster tests. `fast_idle = False` disables. |
 | `tools/fatinject.py` | Inject files into emulated SD root (memory only) |

@@ -376,26 +376,39 @@ class Turbo(unittest.TestCase):
 
 class Music(unittest.TestCase):
     def test_player_follows_the_song(self):
-        """Every note of a whole loop reaches the PSG on its frame, and all channels loop together."""
-        chans = [music.merge(c) for c in music.channels()]
-        total = {sum(n for _, n in c) for c in chans}
-        self.assertEqual(len(total), 1)
-        total = total.pop()
-        m = boot(card(music_on=True), 60)
-        self.assertTrue(m.ram[0xf5] & 0x10 or m.run_frames(400) or m.ram[0xf5] & 0x10)
-        m.psg_log = []
-        m.run_frames(total + 120)
-        sel, lo, notes = 0, [0]*8, {0: [], 1: [], 2: []}
-        for _, r, v in m.psg_log:
-            if r == 0: sel = v & 7
-            elif r == 2: lo[sel] = v
-            elif r == 3 and sel < 3: notes[sel].append(lo[sel] | (v & 15) << 8)
-        for c in range(3):
-            want = [music.period(music.NOTE_BASE + n) for n, _ in chans[c] if n]
-            got = notes[c][:len(want)]
-            self.assertGreaterEqual(len(notes[c]), len(want))
-            twice = want + want
-            self.assertTrue(any(twice[i:i+len(want)] == got for i in range(len(want))), c)
+        """The assembled player gives every note its volume and pitch on its frame: opening, loop and loop again."""
+        m = boot(card(), 60); m.mpr[4] = music.BANK; m.cpu.irq_pending = None; cpu = m.cpu
+        def call(address):
+            cpu.push(0x7f); cpu.push(0xef); cpu.pc = address
+            for _ in range(20000):
+                if cpu.pc == 0x7ff0: return
+                cpu.step()
+            self.fail('player did not return')
+        want = []                                   # per channel and frame: (volume, period or None)
+        for ch in music.channels():
+            line = []
+            for n, note, inst in ch:
+                for f in range(n):
+                    if inst is None: line.append((0, None)); continue
+                    _, env, shift, vib, bend, noise, gate = inst
+                    vol = 0 if gate and f == n - 1 else env[min(f, len(env) - 1)]
+                    plain = not noise and (f == 0 and not bend or not (shift or vib or bend))
+                    line.append((vol, music.period(note) if plain else None))
+            want.append(line)
+        cpu.y = 2; call(music.ORG + 3)              # from the first bar
+        m.psg_log = []; sel, ctl, per = 0, [0] * 8, [0] * 8
+        for f in range(music.END + 400):
+            m.psg_log.clear(); call(music.ORG)
+            for _, r, v in m.psg_log:
+                if r == 0: sel = v & 7
+                elif r == 2: per[sel] = per[sel] & 0xf00 | v
+                elif r == 3: per[sel] = per[sel] & 0xff | (v & 15) << 8
+                elif r == 4: ctl[sel] = v
+            at = f if f < music.END else music.LOOP + f - music.END
+            for c in range(6):
+                vol, period = want[c][at]
+                self.assertEqual(ctl[c] & 31 if ctl[c] & 128 else 0, vol, (f, c))
+                if vol and period: self.assertEqual(per[c], period, (f, c))
 
     def test_plays_everywhere(self):
         m = boot(card(music_on=True))

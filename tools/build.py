@@ -13,9 +13,10 @@ import loader_asm
 import cheat_asm
 import extra_asm
 import music
+import splash_asm
 
 PRODUCT = 'TurboEverdriveXDP'
-MOD_VERSION = 28
+MOD_VERSION = 29
 VERSION_STR = 'PT-BR v%d' % MOD_VERSION
 VERSION_STR_EN = 'EN v%d' % MOD_VERSION
 STOCK_MD5 = '38241a96caa1573f9caf20a2b52dd3e8'
@@ -157,12 +158,14 @@ def vce(rgb):
 MUS_IRQ = 0xff63         # first thing in the bank 0 hook area: its address is fixed
 JOYHOOK = """
 ; bank 0 free space, always mapped at $e000.
-mus_irq:                ; HuC user vsync hook ($2208): the music player, if bank 12 is mapped
+mus_irq:                ; HuC user vsync hook ($2208): the music player, in bank 3
     tma #$10
-    cmp #$0c
-    bne mi_r
-    jmp MUSIC_TICK
-mi_r:
+    pha
+    lda #MUS_BANK
+    tam #$10
+    jsr MUSIC_TICK
+    pla
+    tam #$10
     rts
 
 joyhook:                ; replaces "jsr joy" in the file browser's wait-for-key loop
@@ -570,6 +573,8 @@ def build(src, dst):
     tables += cart_asm.tables(enc)
     tsym.update({'SEARCH_BANK': SPLASH_BANKS[1], 'SEARCH_ENTRY': search_asm.ORG, 'MUS_IRQ': MUS_IRQ})
     tsym.update(extra_asm.ENTRY)
+    tsym.update({'MUS_BANK': music.BANK, 'MUSIC_TICK': music.ORG, 'MUSIC_FAR': music.ORG + 3, 'SONG2_BANK': music.BANK2,
+                 'SPLAY_BANK': splash_asm.BANK, 'SPLAY': splash_asm.ORG})
     tsym.update({'CHEAT_BANK': cheat_asm.BANK, 'CHEAT_MENU': cheat_asm.MENU, 'CHEAT_BADGE': cheat_asm.MENU+6,
                  'CHEAT_PREPARE': cheat_asm.PREPARE, 'CHEAT_ARM': cheat_asm.ARM})
     # loading progress: the OS's RAM copy routine, rebuilt with a bar block per 8 KB bank
@@ -607,12 +612,22 @@ def build(src, dst):
     scode, _ = assemble(search_asm.SRC + search_asm.tables(enc), search_asm.ORG, dict(tsym))
     if len(scode) > 0x800: raise SystemExit('search module too big: %d' % len(scode))
     rom.put(foff(SPLASH_BANKS[1], search_asm.ORG), scode)
-    xcode, xsym = assemble(extra_asm.SRC + music.tables(), extra_asm.ORG, dict(tsym))   # bank 12, at $8000
+    xcode, xsym = assemble(extra_asm.SRC, extra_asm.ORG, dict(tsym))   # bank 12, at $8000
     for name, addr in extra_asm.ENTRY.items():
         assert xcode[addr - extra_asm.ORG] == 0x4c, name                  # jump table
     if extra_asm.ORG + len(xcode) > extra_asm.END: raise SystemExit('bank 12 module too big: %d' % len(xcode))
     print('  bank 12 module %d bytes (free %d)' % (len(xcode), extra_asm.END - extra_asm.ORG - len(xcode)))
     rom.put(foff(12, extra_asm.ORG), xcode)
+
+    msrc, song2 = music.source()
+    mcode, _ = assemble(msrc, music.ORG, dict(MUS_IRQ=MUS_IRQ, SONG2_BANK=music.BANK2))
+    if music.ORG + len(mcode) > 0xa000: raise SystemExit('music too big: %d' % len(mcode))
+    rom.put(foff(music.BANK, music.ORG), mcode)
+    rom.put(foff(music.BANK2, music.ORG2), song2)
+    acode, _ = assemble(splash_asm.SRC, splash_asm.ORG, dict(tsym))
+    if splash_asm.ORG + len(acode) > splash_asm.END: raise SystemExit('splash player too big: %d' % len(acode))
+    rom.put(foff(splash_asm.BANK, splash_asm.ORG), acode)
+    print('  music %d + %d bytes, splash player %d bytes' % (len(mcode), len(song2), len(acode)))
 
     # 5. about screen: version text + credits; splash hook (bank 11, $a000)
     sym['splash'] = tsym['splash']
@@ -645,7 +660,7 @@ def build(src, dst):
         browser_byte(pc-1, 'a2 01 a9 00 20', 31)
 
     # 6. bank 0: SELECT/help hook + cls hook; vsync IRQ scrolls the BG by BG_SCROLL
-    jcode, jsym = assemble(JOYHOOK, MUS_IRQ, {k: tsym[k] for k in ('idle', 'ui_draw', 'action', 'hub', 'prog_setup', 'prog_erase', 'MUSIC_TICK')})
+    jcode, jsym = assemble(JOYHOOK, MUS_IRQ, {k: tsym[k] for k in ('idle', 'ui_draw', 'action', 'hub', 'prog_setup', 'prog_erase', 'MUSIC_TICK', 'MUS_BANK')})
     assert jsym['mus_irq'] == MUS_IRQ
     if 0xff63 + len(jcode) > 0xfff6: raise SystemExit('bank 0 hook overflow')
     rom.put(foff(0, 0xff63), jcode)

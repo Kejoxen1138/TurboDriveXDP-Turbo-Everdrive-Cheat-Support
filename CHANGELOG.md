@@ -1,5 +1,12 @@
 # Changelog
 
+## EN v29 — animated startup screen and new music, not yet tried on hardware
+- New animated startup screen: a space battle that ends with the logo and a giant robot. It runs for about 30 seconds and any button skips it at any moment, also while it is loading.
+- The animation is read from `XDP/SPLASH.DAT`, which `make_card.py` now adds. If the file is missing, damaged or stored in pieces, the still startup screen appears instead.
+- New menu music: *Horizon Overdrive*, an original tune that uses all six sound channels. Skipping the animation jumps to its main riff. With Music off, the animation is silent.
+- `tools/splash/` draws and packs the animation. It is only needed to change it.
+- The emulator starts the vertical blank after line 224, like the console, and applies scroll changes line by line.
+
 ## EN v28 — longer startup screen, reported working on hardware
 - The README and `make_card.py` explain that the console must be reset after an update.
 - The startup screen stays for about 30 seconds instead of two, and says "Press any button".

@@ -255,7 +255,7 @@ ESTEP = $2046
 
 prog_setup:             ; copy phase. X = number of 8 KB banks to copy
     phx
-    jsr MUSIC_STOP      ; the player's RAM is about to become the flash routine
+    jsr music_stop      ; the player's RAM is about to become the flash routine
     plx
     tii ld_routine,$2b8e,$0100
     jsr bar_frame
@@ -274,7 +274,7 @@ prog_setup:             ; copy phase. X = number of 8 KB banks to copy
 
 prog_erase:             ; erase phase: a block walks along the empty bar while the chip works
     phx
-    jsr MUSIC_STOP
+    jsr music_stop
     plx
     tii er_routine,$2b8e,$0100
     jsr bar_frame

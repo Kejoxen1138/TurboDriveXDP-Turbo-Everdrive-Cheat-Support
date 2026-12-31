@@ -5,6 +5,7 @@ usage: python tools/make_card.py ROM_FOLDER [--out card] [--no-covers] [--keep O
 Makes a new folder with
   TOS.PCE           the firmware (built from Krikzz's OS, which is downloaded and checked)
   XDP/CHEATS.DAT    cheats for the ROMs you have
+  XDP/SPLASH.DAT    the animated startup screen
   XDP/RGPOA.DAT     cover artwork, settings and favourites
   report.txt        what was matched and what was not
 Your ROMs are only read. Nothing is written to an SD card: you copy the result yourself.
@@ -74,6 +75,8 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as tmp:       # the build also leaves preview images beside its output
         build.build(str(ROOT / 'stock' / 'tos.pce'), str(Path(tmp) / 'TOS.PCE'))
         (out / 'TOS.PCE').write_bytes((Path(tmp) / 'TOS.PCE').read_bytes())
+
+    (xdp / 'SPLASH.DAT').write_bytes((ROOT / 'themes' / 'splash' / 'SPLASH.DAT').read_bytes())
 
     print('2/3 cheats: checking %d ROMs' % len(roms))
     manifest, notes = match_cheats(folder, roms, json.loads(DATABASE.read_text(encoding='utf-8')))

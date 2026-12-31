@@ -151,13 +151,7 @@ splash:                 ; boot splash: the theme's (RGPOA.DAT) or the default (b
     bne sp_known
     jsr dat_init
 sp_known:
-    tma #$08
-    pha
-    lda #CHEAT_BANK
-    tam #$08
-    jsr CHEAT_BADGE+3
-    pla
-    tam #$08
+    jsr badge
     lda SPLSEC
     ora SPLSEC+1
     ora SPLSEC+2
@@ -166,6 +160,20 @@ sp_known:
     jsr dat_splash
     bcc sp_shown
 sp_rom:
+    tma #$08            ; the animated one from the card, if SPLASH.DAT is there
+    pha
+    lda #SPLAY_BANK
+    tam #$08
+    jsr SPLAY
+    pla
+    tam #$08
+    bcs sp_still
+    jsr badge
+    lda <$f7
+    sta $0000
+    plp
+    jmp $eda9
+sp_still:
     tma #$08
     pha
     lda #SPL_MAP_BANK
@@ -219,6 +227,30 @@ sp_wait:
     bne sp_wait
 sp_go:
     jmp $eda9           ; cls (draws the banner) and return to main
+badge:
+    tma #$08
+    pha
+    lda #CHEAT_BANK
+    tam #$08
+    jsr CHEAT_BADGE+3
+    pla
+    tam #$08
+    rts
+music_start:            ; from the main riff
+    cla
+    bra mus_call
+music_stop:
+    lda #1
+mus_call:               ; the player is in bank 3; A as in tools/music.py's "far"
+    tay
+    tma #$10
+    pha
+    lda #MUS_BANK
+    tam #$10
+    jsr MUSIC_FAR
+    pla
+    tam #$10
+    rts
 """
 
 SDART = """
@@ -679,7 +711,7 @@ di_lang:
     lda $0003
     lda $0002           ; word 13: 1 = music off
     bne di_nomus
-    jsr MUSIC_START
+    jsr music_start
 di_nomus:
     clx
     jsr theme_set
@@ -2076,10 +2108,10 @@ hub_back:
 hub_music:              ; Música: on/off, saved
     sei
     bbs4 <$f5,hm_off
-    jsr MUSIC_START
+    jsr music_start
     bra hm_save
 hm_off:
-    jsr MUSIC_STOP
+    jsr music_stop
 hm_save:
     jsr dat_save_music
     lda <$f7
