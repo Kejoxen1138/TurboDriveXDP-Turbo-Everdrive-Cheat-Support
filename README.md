@@ -1,15 +1,16 @@
 # TurboEverdriveXDP
 
-Replacement menu firmware for the **Turbo EverDrive v1** and compatible cartridges (Turbo ED, FlashMaster and Turbo FlashMaster v1) on the PC Engine / TurboGrafx-16. It adds selectable cheats, cover artwork, search, favorites and menu music, in English.
+Replacement menu firmware for the **Turbo EverDrive v1** and compatible cartridges (Turbo ED, FlashMaster and Turbo FlashMaster v1) on the PC Engine / TurboGrafx-16. It adds selectable cheats, cover artwork, search, favorites, menu music and an animated startup screen, in English.
 
 By **Matt Pearson**. It is a fork of **Retrogamer POA** by **Antonio & The Nobre**, which is built on **Krikzz's** Turbo EverDrive OS v4. This is an unofficial project, not affiliated with Krikzz.
 
 | | |
 |---|---|
 | ![Startup screen](docs/screenshots/splash_animated.png) | ![Browser](docs/screenshots/browser_en_current.png) |
+| ![The ship fights a warship](docs/screenshots/splash_battle.png) | ![The ship transforms into the robot](docs/screenshots/splash_transform.png) |
 | ![Cheats](docs/screenshots/cheats_en.png) | ![Game screen with cover](docs/screenshots/capa.png) |
 
-> **Status: v31, a test version.** All included emulator tests pass, but v31 has not been tried on a console yet. v28 is reported working on one console with one v1 cartridge. Other consoles and clones are untested. Installing it rewrites the cartridge's OS, so **back up your SD card and keep a copy of your working `TOS.PCE` first**. You use it at your own risk.
+> **Status: v31.** All included emulator tests pass. v31 is reported working on one console with one v1 cartridge. Other consoles and clones are untested. Installing it rewrites the cartridge's OS, so **back up your SD card and keep a copy of your working `TOS.PCE` first**. You use it at your own risk.
 
 ## Quick start
 
@@ -47,6 +48,8 @@ You need a computer with [Python 3.10 or later](https://www.python.org/downloads
 6. **Reset after the update:** once it has finished, switch the console off and on again. Until you do, it is normal to see an error message such as `ERROR: 62` or `ERROR:110`. After the reset, Menu > About should show **EN v31**. If an error is still there, see [Error messages](#error-messages).
 
 **Updating or adding games later:** run step 3 again with a new folder name, and pass your current data file to keep your settings, favorites and recent games: `--out card2 --keep path/to/SD/XDP/RGPOA.DAT`. Do the same after renaming ROMs, because the cartridge finds cheats and covers by file name.
+
+**Startup screen:** the animation is in `XDP/SPLASH.DAT`. If you see a plain startup screen without the space battle, the cartridge could not use that file: delete it from the card and copy it again. With Music off in the menu, the animation is silent.
 
 **Going back:** copy Krikzz's original [`tos.pce`](https://krikzz.com/pub/support/turbo-everdrive/v1/os/v4/) to the card as `TOS.PCE`, select it and press RUN. That is the normal update route, not a guaranteed recovery from every failed update.
 
